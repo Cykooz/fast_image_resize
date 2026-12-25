@@ -73,11 +73,29 @@ impl Normalizer16 {
             let scale = (1 << precision) as f64;
             let coef_chunks = coefficients.values.chunks_exact(coefficients.window_size);
             for (chunk, bound) in coef_chunks.zip(&coefficients.bounds) {
-                let chunk_i16: Vec<i16> = chunk
-                    .iter()
-                    .take(bound.size as usize)
-                    .map(|&v| (v * scale).round() as i16)
-                    .collect();
+                let weights = &chunk[..bound.size as usize];
+                // Each independently rounded tap can contribute half a unit of
+                // error. Keep the usual path when even a constant 255 cannot
+                // drift by half an output level.
+                let chunk_i16 = if f64::from(bound.size) * f64::from(u8::MAX) < scale {
+                    weights
+                        .iter()
+                        .map(|&v| (v * scale).round() as i16)
+                        .collect()
+                } else {
+                    // Carry the rounding error across this kernel so its
+                    // quantized weights still sum to the fixed-point scale.
+                    let mut error = 0.0;
+                    weights
+                        .iter()
+                        .map(|&v| {
+                            let value = v * scale + error;
+                            let rounded = value.round() as i16;
+                            error = value - f64::from(rounded);
+                            rounded
+                        })
+                        .collect()
+                };
                 chunks.push(CoefficientsI16Chunk {
                     start: bound.start,
                     values: chunk_i16,

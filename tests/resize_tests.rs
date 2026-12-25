@@ -1082,3 +1082,34 @@ fn split_image_on_different_number_of_parts() {
         });
     }
 }
+
+#[test]
+fn wide_box_preserves_constant_rgba() {
+    // At 21 fractional bits, both lengths cross the 2^21 / 255 threshold.
+    // Independent Box rounding lowers alpha from 255 to 254 at 8372 taps.
+    // At 8793 taps it raises blue from 240 to 241, while alpha clips to 255.
+    let pixel = [200, 160, 240, 255];
+    for length in [8372, 8793] {
+        for (width, height) in [(length, 1), (1, length)] {
+            let src = Image::from_vec_u8(
+                width,
+                height,
+                pixel.repeat(length as usize),
+                PixelType::U8x4,
+            )
+            .unwrap();
+            let mut dst = Image::new(1, 1, PixelType::U8x4);
+            let options = ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::Box));
+            for use_alpha in [false, true] {
+                Resizer::new()
+                    .resize(&src, &mut dst, &options.use_alpha(use_alpha))
+                    .unwrap();
+                assert_eq!(
+                    dst.buffer(),
+                    pixel,
+                    "{width}x{height}, use_alpha={use_alpha}"
+                );
+            }
+        }
+    }
+}
