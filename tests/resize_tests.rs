@@ -1085,7 +1085,9 @@ fn split_image_on_different_number_of_parts() {
 
 #[test]
 fn wide_box_preserves_constant_rgba() {
-    // Independent rounding of the Box weights can undershoot or overshoot unity.
+    // At 21 fractional bits, both lengths cross the 2^21 / 255 threshold.
+    // Independent Box rounding lowers alpha from 255 to 254 at 8372 taps.
+    // At 8793 taps it raises blue from 240 to 241, while alpha clips to 255.
     let pixel = [200, 160, 240, 255];
     for length in [8372, 8793] {
         for (width, height) in [(length, 1), (1, length)] {
